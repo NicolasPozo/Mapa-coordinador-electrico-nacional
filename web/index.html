@@ -57,6 +57,12 @@ select { font: 500 13px var(--font-body); color: var(--ink); background: var(--s
   background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .nota b { font-weight: 600; }
 .nota .det { display: block; font: 11px var(--font-mono); color: var(--muted); margin-top: 2px; }
+.progreso { display: grid; gap: 5px; font-size: 12px; }
+.progreso .t { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); font-weight: 500; }
+.progreso .t span { font: 11px var(--font-mono); color: var(--muted); font-weight: 400; }
+.progreso .barra { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.progreso .barra i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .6s ease; }
+.progreso .det { font: 11px var(--font-mono); color: var(--muted); white-space: pre-line; }
 .atraso { color: var(--muted); }
 .btn { font: 500 12px var(--font-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; cursor: pointer; }
 .btn:hover { border-color: var(--border); }
@@ -118,6 +124,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     <p class="sub"><span id="sub">Cargando…</span></p>
   </div>
   <p class="nota" id="nota" hidden></p>
+  <div class="progreso" id="progreso" hidden role="status" aria-live="polite">
+    <div class="t"><b></b><span></span></div>
+    <div class="barra"><i></i></div>
+    <div class="det"></div>
+  </div>
   <div class="fila">
     <select id="dia" aria-label="Día" disabled></select>
     <div class="modos" role="tablist" aria-label="Qué mostrar">
@@ -442,13 +453,32 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     if (!vistaRapida) $('nota').hidden = true;
   }
   function pintarNota(e) {
+    pintarProgreso(e);
     if (!vistaRapida) return;
-    const min = e?.transcurrido_s != null ? Math.floor(e.transcurrido_s / 60) : null;
     $('nota').hidden = false;
     $('nota').innerHTML = '<b>Vista rápida:</b> pronóstico del CEN para hoy y mañana. La demanda real y los precios se están descargando y el mapa cambiará solo al terminar.<span class="det"></span>';
-    $('nota').querySelector('.det').textContent = e?.en_curso
-      ? [e.pasos_total ? `Paso ${e.paso_n} de ${e.pasos_total}` : null, e.paso, e.detalle, min != null ? `${min} min` : null].filter(Boolean).join(' · ')
-      : (e?.error ? 'La descarga falló; se reintentará en la próxima actualización.' : '');
+    $('nota').querySelector('.det').textContent = !e?.en_curso && e?.error ? 'La descarga falló; se reintentará en la próxima actualización.' : '';
+  }
+
+  // Barra de avance mientras el servidor actualiza (también al pedir «Más datos»):
+  // «Paso 4 de 7 · descargando demanda real» y «día 9 de 14 · 26 sep · página 12/41 · 23 min».
+  function pintarProgreso(e) {
+    const caja = $('progreso');
+    if (!e?.en_curso) { caja.hidden = true; return; }
+    caja.hidden = false;
+    const total = e.pasos_total || 1, paso = e.paso_n || 1;
+    // Avance global: pasos terminados más la fracción de días del paso actual.
+    const frac = Math.min(1, ((paso - 1) + (e.avance_paso || 0)) / total);
+    const pedido = e.ventana?.['demanda-real'];
+    caja.querySelector('.t b').textContent = pedido > 1 ? `Descargando ${pedido} días de historia` : 'Actualizando datos';
+    caja.querySelector('.t span').textContent = `${Math.round(frac * 100)} %`;
+    caja.querySelector('.barra i').style.width = `${Math.max(3, frac * 100).toFixed(1)}%`;
+    const min = e.transcurrido_s != null ? Math.floor(e.transcurrido_s / 60) : null;
+    const dias = e.dias_total > 1 && e.dia_n ? `día ${e.dia_n} de ${e.dias_total}` : null;
+    caja.querySelector('.det').textContent = [
+      `Paso ${paso} de ${total} · ${e.paso || 'empezando'}`,
+      [dias, e.detalle, min != null ? `${min} min` : null].filter(Boolean).join(' · '),
+    ].filter(Boolean).join(String.fromCharCode(10));  // dos líneas (white-space: pre-line)
   }
 
   async function iniciar() {

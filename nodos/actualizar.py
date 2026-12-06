@@ -196,7 +196,16 @@ def actualizar(descargar: bool = True) -> dict:
     pasos += ["ubicar", "dbt"]
 
     def marcar(clave: str) -> None:
-        guardar_estado(paso=NOMBRES_PASO[clave], paso_n=pasos.index(clave) + 1, pasos_total=len(pasos), detalle=None)
+        rango.clear()
+        guardar_estado(paso=NOMBRES_PASO[clave], paso_n=pasos.index(clave) + 1, pasos_total=len(pasos),
+                       detalle=None, dia_n=None, dias_total=None, avance_paso=None)
+
+    # Rango de días del paso en curso, para mostrar «día 9 de 14» y una barra de avance.
+    rango: dict = {}
+
+    def fijar_rango(desde: date, hasta: date) -> None:
+        rango.update(desde=desde, total=(hasta - desde).days + 1)
+        guardar_estado(dia_n=None, dias_total=rango["total"], avance_paso=0)
 
     def publicar_vista_rapida() -> None:
         from .infotecnica import construir_nodos
@@ -215,7 +224,11 @@ def actualizar(descargar: bool = True) -> dict:
 
     def avance(dia: date, pagina: int, total: int) -> None:
         texto = f"{dia.day} {MESES[dia.month - 1]}"
-        guardar_estado(detalle=f"{texto} · página {pagina}/{total}" if total > 1 else texto)
+        campos: dict = {"detalle": f"{texto} · página {pagina}/{total}" if total > 1 else texto}
+        if rango:
+            i = (dia - rango["desde"]).days
+            campos.update(dia_n=i + 1, avance_paso=round(min(1.0, (i + pagina / max(total, 1)) / rango["total"]), 3))
+        guardar_estado(**campos)
 
     try:
         if descargar:
@@ -238,6 +251,7 @@ def actualizar(descargar: bool = True) -> dict:
                     ultimo -= timedelta(days=1)
                 desde = ultimo - timedelta(days=n - 1)
                 print(f"{alias}: {desde} -> {ultimo}")
+                fijar_rango(desde, ultimo)
                 r = intentar(alias, lambda: descargar_rango(cliente, e, desde, ultimo, refrescar=e.cambia))
                 resumen["descargas"][alias] = {"desde": desde, "hasta": ultimo, **(r or {"error": True})}
                 if alias == "demanda-real":
@@ -253,6 +267,7 @@ def actualizar(descargar: bool = True) -> dict:
                 e = ENDPOINTS["cmg-real"]
                 desde, hasta = rango_demanda
                 print(f"cmg-real (días con demanda): {desde} -> {hasta}")
+                fijar_rango(desde, hasta)
                 r = intentar("cmg-real (días con demanda)", lambda: descargar_rango(cliente, e, desde, hasta))
                 resumen["descargas"]["cmg-real-demanda"] = {"desde": desde, "hasta": hasta, **(r or {"error": True})}
             resumen["peticiones_sip"] = cliente.peticiones
@@ -277,6 +292,9 @@ def actualizar(descargar: bool = True) -> dict:
             paso=None,
             paso_n=None,
             detalle=None,
+            dia_n=None,
+            dias_total=None,
+            avance_paso=None,
             ok=True,
             error=None,
             fase="completa",
@@ -293,6 +311,9 @@ def actualizar(descargar: bool = True) -> dict:
             paso=None,
             paso_n=None,
             detalle=None,
+            dia_n=None,
+            dias_total=None,
+            avance_paso=None,
             ok=False,
             error=str(exc)[:4000],
             ultimo_intento=datetime.now().isoformat(timespec="seconds"),
