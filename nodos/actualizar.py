@@ -232,9 +232,9 @@ def actualizar(descargar: bool = True) -> dict:
                 if ultimo is None:
                     print(f"{alias}: sin último día publicado (no encontrado o error)")
                     continue
-                if alias == "demanda-real":
-                    # El último día publicado llega incompleto (le falta la última hora): se
-                    # usa hasta el anterior, así la muestra de un día tiene las 24 horas.
+                if alias in ("demanda-real", "cmg-real"):
+                    # El CEN publica el último día por partes (demanda: hasta las 22:00; costo
+                    # marginal: p. ej. hasta las 15:00). Se usa hasta el día anterior, completo.
                     ultimo -= timedelta(days=1)
                 desde = ultimo - timedelta(days=n - 1)
                 print(f"{alias}: {desde} -> {ultimo}")
