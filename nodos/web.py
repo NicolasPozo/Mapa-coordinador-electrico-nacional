@@ -171,6 +171,24 @@ def pronostico(dia: date | None = Query(None, description="AAAA-MM-DD; por defec
     return _cacheado(("pron", dia), lambda: servicio.datos_pronostico(dia))
 
 
+@app.get("/api/proyeccion")
+def proyeccion(dia: date | None = Query(None, description="AAAA-MM-DD; por defecto hoy o el primero disponible")):
+    """Proyección propia de demanda por subestación, con el pronóstico del CEN del mismo día."""
+    if dia is None:
+        lista = _cacheado(("dias",), servicio.dias_disponibles)["proyeccion"]
+        if not lista:
+            raise HTTPException(status_code=503, detail="Todavía no hay proyección propia.")
+        hoy = date.today().isoformat()
+        dia = date.fromisoformat(hoy if hoy in lista else lista[0])
+    return _cacheado(("proy", dia), lambda: servicio.datos_proyeccion(dia))
+
+
+@app.get("/api/backtest")
+def backtest():
+    """¿Le ganamos al CEN? Error (MAPE horario) por anticipación y método, walk-forward."""
+    return _cacheado(("backtest",), servicio.backtest)
+
+
 @app.get("/api/base")
 def base():
     """Contornos de Chile y países vecinos (Natural Earth 1:50m), para el mapa base «Mínimo»."""

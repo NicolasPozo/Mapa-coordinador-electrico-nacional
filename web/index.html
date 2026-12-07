@@ -15,6 +15,7 @@
   --bg: #EDF1EF; --surface: #F8FAF9; --ink: #17201E; --muted: #5A6A66; --line: #D2DBD7; --border: #A7B4B0;
   --accent: #A85A22; --p0: #1C7486; --p1: #DDAE3F; --p2: #B03F2B; --sinprecio: #8E9A96;
   --mar: #C5D5DA; --tierra: #E0E6E3; --tierra-cl: #FBFCFB;
+  --s-modelo: #007C99; --s-cen: #B8571A;   /* serie «Mi proyección» y «CEN» (validadas para daltonismo) */
   --font-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -25,12 +26,14 @@
     --bg: #0F1514; --surface: #151D1BEE; --ink: #E4EBE8; --muted: #91A29D; --line: #26322E; --border: #3D4C47;
     --accent: #DB8D52; --p0: #3AA3B6; --p1: #E7C25E; --p2: #E26A50; --sinprecio: #6B7874;
     --mar: #0B1110; --tierra: #1A2321; --tierra-cl: #22302C; color-scheme: dark;
+    --s-modelo: #22A5C4; --s-cen: #E0823F;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0F1514; --surface: #151D1BEE; --ink: #E4EBE8; --muted: #91A29D; --line: #26322E; --border: #3D4C47;
   --accent: #DB8D52; --p0: #3AA3B6; --p1: #E7C25E; --p2: #E26A50; --sinprecio: #6B7874;
   --mar: #0B1110; --tierra: #1A2321; --tierra-cl: #22302C; color-scheme: dark;
+  --s-modelo: #22A5C4; --s-cen: #E0823F;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -97,6 +100,43 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .aviso strong { display: block; font: 700 16px var(--font-display); margin-bottom: 4px; }
 .aviso p { margin: 0; color: var(--muted); }
 
+/* ¿Le ganamos al CEN? (backtest) */
+.dlg { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); padding: 0;
+  width: min(760px, calc(100% - 24px)); max-height: calc(100% - 24px); box-shadow: 0 12px 40px #0004; }
+.dlg::backdrop { background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.dlg .cuerpo { padding: 18px 20px 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; overflow: auto; }
+@media (max-width: 700px) { .dlg .cuerpo { padding: 14px 12px 16px; } .tabla th, .tabla td { padding: 5px 5px; } }
+.dlg header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.dlg h2 { font: 700 18px var(--font-display); margin: 0; }
+.dlg p { margin: 0; }
+.dlg .titular { font-size: 15px; }
+.dlg .titular b { font-weight: 600; }
+.dlg .pie { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
+.tabla { border-collapse: collapse; width: 100%; font-size: 13px; }
+.tabla th, .tabla td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tabla th:first-child, .tabla td:first-child { text-align: left; }
+.tabla thead th { font-weight: 500; color: var(--muted); font-size: 12px; }
+.tabla thead th small { display: block; font: 10px var(--font-mono); }
+.tabla td { font-family: var(--font-mono); }
+.tabla td:first-child { font-family: var(--font-body); }
+.tabla td.mejor { font-weight: 600; }
+.tabla td.mejor::after { content: " ◆"; font-size: 9px; color: var(--muted); }
+.tabla .muestra { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+.envoltura-tabla { overflow-x: auto; }
+.grafico { position: relative; }
+.grafico svg { width: 100%; height: auto; display: block; overflow: visible; }
+.grafico .eje text { font: 10px var(--font-mono); fill: var(--muted); }
+.grafico .rejilla line { stroke: var(--line); stroke-width: 1; }
+.grafico .linea { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.grafico .cruz { stroke: var(--border); stroke-width: 1; }
+.leyenda-graf { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink); }
+.leyenda-graf span { display: inline-flex; align-items: center; gap: 6px; }
+.leyenda-graf i { width: 16px; border-top: 2px solid; }
+.tip-graf { position: absolute; pointer-events: none; padding: 7px 9px; font-size: 12px; min-width: 150px; z-index: 2; }
+.tip-graf .k { color: var(--muted); font: 11px var(--font-mono); }
+.tip-graf div { display: flex; justify-content: space-between; gap: 10px; }
+.tip-graf b { font: 500 12px var(--font-mono); }
+
 .maplibregl-ctrl-attrib { font-size: 10px; }
 @media (max-width: 700px) {
   .panel { padding: 10px 12px; gap: 8px; }
@@ -134,8 +174,13 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     <div class="modos" role="tablist" aria-label="Qué mostrar">
       <button role="tab" aria-selected="true" data-modo="demanda">Demanda real</button>
       <button role="tab" aria-selected="false" data-modo="pron">Pronóstico</button>
+      <button role="tab" aria-selected="false" data-modo="proy">Mi proyección</button>
     </div>
     <button class="btn" id="mas-datos" hidden>Más datos</button>
+  </div>
+  <p class="nota" id="nota-proy" hidden></p>
+  <div class="fila" id="fila-backtest" hidden>
+    <button class="btn" id="ver-backtest">¿Le ganamos al CEN?</button>
   </div>
   <div class="fila desliza">
     <span class="etq">Mapa</span>
@@ -156,7 +201,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   </div>
   <div class="kpis" aria-live="polite">
     <div class="kpi"><div class="k">Demanda del sistema</div><div><span class="v" id="k-dem">—</span><span class="u">MWh</span></div></div>
-    <div class="kpi"><div class="k">Costo marginal</div><div><span class="v" id="k-cmg">—</span><span class="u">USD/MWh</span></div></div>
+    <div class="kpi"><div class="k" id="k-cmg-t">Costo marginal</div><div><span class="v" id="k-cmg">—</span><span class="u" id="k-cmg-u">USD/MWh</span></div></div>
     <div class="kpi"><div class="k">Subestaciones</div><div><span class="v" id="k-n">—</span></div></div>
   </div>
 </section>
@@ -170,6 +215,33 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 </div>
 
 <div class="tip caja" id="tip" hidden></div>
+<dialog class="dlg" id="dlg-backtest" aria-labelledby="bt-titulo">
+  <div class="cuerpo">
+    <header>
+      <div>
+        <h2 id="bt-titulo">¿Le ganamos al CEN?</h2>
+        <p class="etq" id="bt-sub"></p>
+      </div>
+      <button class="btn" id="bt-cerrar" aria-label="Cerrar">✕</button>
+    </header>
+    <p class="titular" id="bt-titular"></p>
+    <div>
+      <p class="etq" style="margin-bottom:6px">Error medio por hora (MAPE) según cuántos días antes se proyecta. Menor es mejor; ◆ = el mejor de cada columna.</p>
+      <div class="envoltura-tabla"><table class="tabla" id="bt-tabla"></table></div>
+    </div>
+    <div>
+      <p class="etq" style="margin-bottom:6px" id="bt-graf-t">Demanda del sistema hora a hora, proyectada el día anterior (últimos 14 días del backtest)</p>
+      <div class="leyenda-graf" id="bt-leyenda"></div>
+      <div class="grafico" id="bt-grafico"></div>
+    </div>
+    <div class="pie">
+      <p><b>Cómo se mide:</b> backtest «walk-forward». Para cada día se proyecta usando solo lo que se sabía antes (el modelo se reentrena cada 7 días), y se compara con la demanda real que el CEN publicó después.</p>
+      <p><b>CEN ajustado:</b> el pronóstico del CEN suma ~5 % más energía que la demanda real publicada, porque cubre otras barras. Para comparar justo, se escala por la razón real/CEN de los 28 días anteriores. El CEN siempre pronostica con 1 día de anticipación; en las otras columnas solo cambia ese ajuste.</p>
+      <p><b>Por qué importa la anticipación:</b> la demanda real llega con 1–2 meses de atraso, así que la proyección de hoy se hace con datos de hace semanas.</p>
+    </div>
+  </div>
+</dialog>
+
 <div class="aviso" id="aviso" hidden><div class="caja"><strong id="aviso-t">Preparando datos</strong><p id="aviso-p"></p><div id="aviso-extra"></div></div></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -233,8 +305,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   // ---------- color ----------
   const hex = (h) => { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
   const mezcla = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
-  let RAMPA, SINPRECIO, ACENTO;
-  function paleta() { RAMPA = ['--p0', '--p1', '--p2'].map(v => hex(css(v))); SINPRECIO = hex(css('--sinprecio')); ACENTO = hex(css('--accent')); }
+  let RAMPA, SINPRECIO, ACENTO, MODELO;
+  function paleta() {
+    RAMPA = ['--p0', '--p1', '--p2'].map(v => hex(css(v))); SINPRECIO = hex(css('--sinprecio'));
+    ACENTO = hex(css('--accent')); MODELO = hex(css('--s-modelo'));
+  }
   function colorPrecio(p) {
     if (p == null) return SINPRECIO;
     const t = Math.max(0, Math.min(1, p / pMax));
@@ -291,10 +366,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   map.on('zoom', () => dibujar());
 
   // ---------- capas ----------
-  const serie = (n) => modo === 'pron' ? n.f : n.d;
+  // demanda real: n.d (+ precio n.p); pronóstico del CEN y mi proyección: n.f
+  const serie = (n) => modo === 'demanda' ? n.d : n.f;
   const val = (n) => serie(n)?.[hora];
   const colorDe = (n) => {
-    const c = modo === 'pron' ? ACENTO : colorPrecio(n.p?.[hora]);
+    const c = modo === 'pron' ? ACENTO : modo === 'proy' ? MODELO : colorPrecio(n.p?.[hora]);
     return [...c, sel && sel !== n.id ? 90 : 255];
   };
   const transicion = (props) => reducir() ? {} : Object.fromEntries(props.map(p => [p, { duration: 450 }]));
@@ -337,6 +413,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     const n = object, h = String(hora).padStart(2, '0') + ':00';
     tip.innerHTML = `<strong></strong><div class="k"></div>` + (modo === 'pron'
       ? `<div>Pronóstico ${h}: <b>${fmt(n.f?.[hora], 1)}</b> MWh</div>`
+      : modo === 'proy'
+      ? `<div>Mi proyección ${h}: <b>${fmt(n.f?.[hora], 1)}</b> MWh</div>`
       : `<div>Demanda ${h}: <b>${fmt(n.d?.[hora], 1)}</b> MWh</div><div>Costo marginal: <b>${fmt(n.p?.[hora], 1)}</b> USD/MWh</div>`);
     tip.querySelector('strong').textContent = n.n;
     tip.querySelector('.k').textContent = [n.c, n.r].filter(Boolean).join(' · ');
@@ -351,6 +429,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     const L = $('leyenda');
     if (modo === 'pron') {
       L.innerHTML = `<div class="t">Pronóstico de demanda</div><div class="ayuda">Altura: energía pronosticada de la hora por subestación (MWh).</div>`;
+    } else if (modo === 'proy') {
+      L.innerHTML = `<div class="t">Mi proyección de demanda</div><div class="ayuda">Altura: demanda proyectada de la hora (MWh). Se proyecta el total del sistema y se reparte según cuánto pesó cada subestación las últimas 4 semanas.</div>`;
     } else {
       L.innerHTML = `<div class="t">Costo marginal (USD/MWh)</div><div class="rampa"></div>
         <div class="ejes"><span>0</span><span>${fmt(pMax * 0.45)}</span><span>${fmt(pMax)}+</span></div>
@@ -360,8 +440,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   }
   function kpis() {
     const s = DATOS?.sistema || {};
-    $('k-dem').textContent = fmt(modo === 'pron' ? s.f?.[hora] : s.d?.[hora]);
-    $('k-cmg').textContent = modo === 'pron' ? '—' : fmt(s.p?.[hora], 1);
+    $('k-dem').textContent = fmt(modo === 'demanda' ? s.d?.[hora] : s.f?.[hora]);
+    // En «Mi proyección» la segunda cifra es lo que pronostica el CEN para la misma hora.
+    $('k-cmg-t').textContent = modo === 'proy' ? 'Pronóstico CEN' : 'Costo marginal';
+    $('k-cmg-u').textContent = modo === 'proy' ? 'MWh' : 'USD/MWh';
+    $('k-cmg').textContent = modo === 'pron' ? '—' : modo === 'proy' ? fmt(s.cen?.[hora]) : fmt(s.p?.[hora], 1);
   }
   function ponerHora(h) {
     hora = h; $('hora').value = h; $('hora-txt').textContent = String(h).padStart(2, '0') + ':00';
@@ -385,7 +468,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 
   function llenarDias() {
     const s = $('dia');
-    const lista = modo === 'pron' ? DIAS.pronostico.map(d => ({ dia: d })) : DIAS.demanda;
+    const lista = modo === 'pron' ? DIAS.pronostico.map(d => ({ dia: d }))
+      : modo === 'proy' ? (DIAS.proyeccion || []).map(d => ({ dia: d })) : DIAS.demanda;
     s.innerHTML = '';
     for (const d of lista.slice().reverse()) {
       const o = document.createElement('option');
@@ -397,6 +481,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     const hoy = new Date().toLocaleDateString('sv-SE');
     const preferido = modo === 'pron'
       ? (DIAS.pronostico.includes(hoy) ? hoy : null)
+      : modo === 'proy' ? ((DIAS.proyeccion || []).includes(hoy) ? hoy : null)
       : DIAS.demanda.filter(d => d.con_precio).at(-1)?.dia;
     if (preferido) s.value = preferido;
     s.disabled = !lista.length;
@@ -407,13 +492,15 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     if (!dia) return;
     aviso('Cargando', dia);
     try {
-      DATOS = await json(modo === 'pron' ? `api/pronostico?dia=${dia}` : `api/mapa?dia=${dia}`);
+      const url = { pron: 'api/pronostico', proy: 'api/proyeccion', demanda: 'api/mapa' }[modo];
+      DATOS = await json(`${url}?dia=${dia}`);
       const precios = DATOS.nodos.flatMap(n => n.p || []).filter(v => v != null).sort((a, b) => a - b);
       pMax = Math.max(60, precios[Math.floor(precios.length * 0.97)] || 120);
       dMax = Math.max(1, ...DATOS.nodos.flatMap(n => serie(n) || []).filter(v => v != null));
-      $('sub').textContent = (modo === 'pron' ? 'Pronóstico CEN · ' : 'Demanda real CEN · ') +
+      $('sub').textContent = ({ pron: 'Pronóstico CEN · ', proy: 'Mi proyección · ', demanda: 'Demanda real CEN · ' })[modo] +
         new Date(dia + 'T12:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' });
       $('sub').insertAdjacentHTML('beforeend', ` <span class="atraso">· ${atraso(dia)}</span>`);
+      notaProyeccion();
       sel = null; aviso(null); leyenda(); kpis(); dibujar();
     } catch (e) {
       aviso('No pude cargar ese día', e.message);
@@ -439,6 +526,133 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     ponerModo(b.dataset.modo);
     llenarDias(); cargarDia();
   }));
+
+  // ---------- mi proyección y backtest ----------
+  const pct = (v) => v == null ? '—' : nf(2).format(v) + ' %';
+  const fechaCorta = (d) => new Date(d + 'T12:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short' });
+  function revisarProyeccion() {
+    const hay = !!DIAS?.proyeccion?.length;
+    const tab = document.querySelector('[data-modo=proy]');
+    tab.disabled = !hay;
+    tab.title = hay ? '' : 'Hace falta al menos 2 semanas de demanda real: pídelas con «Más datos»';
+    if (!hay && modo === 'proy') ponerModo('demanda');
+    $('fila-backtest').hidden = !hay;
+  }
+  function notaProyeccion() {
+    const p = DATOS?.proyeccion, nota = $('nota-proy');
+    if (modo !== 'proy' || !p) { nota.hidden = true; return; }
+    const e = p.error_backtest;
+    nota.hidden = false;
+    nota.innerHTML = '<b></b> <span class="det"></span>';
+    nota.querySelector('b').textContent = `Proyectada con demanda real hasta el ${fechaCorta(p.datos_hasta)} (${p.horizonte_dias} días antes).`;
+    nota.querySelector('.det').textContent = e
+      ? `Error esperado (backtest a ${e.horizonte} días): ${pct(e.modelo ?? e.perfil)} · CEN ajustado: ${pct(e.cen_ajustado)}`
+      : '';
+  }
+
+  let BT = null;
+  async function abrirBacktest() {
+    const dlg = $('dlg-backtest');
+    if (!dlg.open) dlg.showModal();
+    try {
+      BT = await json('api/backtest');
+      pintarBacktest(BT);
+    } catch (e) {
+      $('bt-titular').textContent = 'Todavía no hay backtest: hace falta más historia de demanda real.';
+    }
+  }
+  $('ver-backtest').addEventListener('click', abrirBacktest);
+  $('bt-cerrar').addEventListener('click', () => $('dlg-backtest').close());
+  $('dlg-backtest').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+
+  const FILAS_BT = [
+    ['modelo', 'Mi modelo', '--s-modelo'], ['perfil', 'Perfil de 4 semanas'], ['semana_anterior', 'Semana anterior'],
+    ['cen_ajustado', 'CEN ajustado por alcance', '--s-cen'], ['cen', 'CEN (tal cual)'],
+  ];
+  function pintarBacktest(bt) {
+    const i = bt.info || {};
+    $('bt-sub').textContent = i.datos_hasta
+      ? `${i.dias_historia} días de demanda real, hasta el ${fechaCorta(i.datos_hasta)}`
+      : (i.mensaje || '');
+    const por = {};
+    for (const r of bt.resumen) (por[r.horizonte] ??= {})[r.metodo] = r;
+    const hs = Object.keys(por).map(Number).sort((a, b) => a - b);
+
+    // Titular: a 1 día, mi modelo contra el CEN ajustado (la comparación justa).
+    const d1 = por[hs[0]] || {};
+    const m = d1.modelo?.mape, c = d1.cen_ajustado?.mape, cr = d1.cen?.mape;
+    const tit = $('bt-titular');
+    if (m == null) tit.textContent = i.mensaje || 'Todavía no hay suficiente historia para entrenar el modelo.';
+    else if (c == null) tit.innerHTML = `A ${hs[0]} día: mi modelo se equivoca en promedio <b>${pct(m)}</b> por hora.`;
+    else {
+      const dif = m - c;
+      const veredicto = Math.abs(dif) < 0.1 ? 'Empate técnico'
+        : dif < 0 ? `Sí, por ${nf(2).format(-dif)} puntos` : `No, el CEN gana por ${nf(2).format(dif)} puntos`;
+      tit.innerHTML = `<b>${veredicto}.</b> Proyectando con 1 día de anticipación, mi modelo se equivoca ${pct(m)} por hora; el CEN ajustado, ${pct(c)}` +
+        (cr != null ? ` (y ${pct(cr)} sin ajustar).` : '.');
+    }
+
+    // Tabla: métodos × anticipación, el mejor de cada columna marcado (no solo por color).
+    const t = $('bt-tabla');
+    const cab = hs.map(h => `<th scope="col">a ${h} día${h > 1 ? 's' : ''}<small>${Object.values(por[h])[0]?.dias ?? 0} días</small></th>`).join('');
+    const mejor = Object.fromEntries(hs.map(h => [h, Math.min(...Object.values(por[h]).map(r => r.mape))]));
+    t.innerHTML = `<thead><tr><th scope="col">Método</th>${cab}</tr></thead><tbody>` + FILAS_BT.map(([k, nombre, color]) =>
+      `<tr><td>${color ? `<span class="muestra" style="border-color:var(${color})"></span>` : ''}${nombre}</td>` +
+      hs.map(h => { const v = por[h][k]?.mape; return `<td class="${v != null && v === mejor[h] ? 'mejor' : ''}">${pct(v)}</td>`; }).join('') +
+      '</tr>').join('') + '</tbody>';
+    graficoBacktest(bt.serie);
+  }
+
+  // Línea temporal: real (tinta), mi modelo y CEN ajustado. Una sola escala; cruz + tooltip al pasar.
+  function graficoBacktest(s) {
+    const caja = $('bt-grafico');
+    const SERIES = [
+      { k: 'real', n: 'Real', c: css('--ink') },
+      { k: 'modelo', n: 'Mi modelo', c: css('--s-modelo') },
+      { k: 'cen_ajustado', n: 'CEN ajustado', c: css('--s-cen'), dash: '5 3' },
+    ];
+    $('bt-leyenda').innerHTML = SERIES.map(x => `<span><i style="border-color:${x.c};${x.dash ? 'border-top-style:dashed' : ''}"></i>${x.n}</span>`).join('');
+    if (!s?.t?.length) { caja.innerHTML = '<p class="etq">Sin datos para graficar.</p>'; return; }
+    // Ancho real de la caja: así los textos de los ejes no se encogen en el celular.
+    const W = Math.max(300, Math.round(caja.clientWidth || 700)), H = W < 500 ? 200 : 220, M = { l: 46, r: 8, t: 8, b: 22 };
+    const n = s.t.length;
+    const vals = SERIES.flatMap(x => s[x.k] || []).filter(v => v != null);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const bruto = (hi - lo) / 4 || 1, p10 = Math.pow(10, Math.floor(Math.log10(bruto)));
+    const paso = [1, 2, 2.5, 5, 10].map(k => k * p10).find(v => v >= bruto);   // ~4 marcas "redondas"
+    lo = Math.floor(lo / paso) * paso; hi = Math.ceil(hi / paso) * paso;
+    const x = (i) => M.l + (i / Math.max(1, n - 1)) * (W - M.l - M.r);
+    const y = (v) => M.t + (1 - (v - lo) / (hi - lo || 1)) * (H - M.t - M.b);
+    const ticks = []; for (let v = lo; v <= hi + paso / 2; v += paso) ticks.push(v);
+    const ruta = (arr) => arr.map((v, i) => v == null ? null : `${x(i).toFixed(1)},${y(v).toFixed(1)}`)
+      .reduce((a, p, i, all) => p == null ? a : a + (i && all[i - 1] != null ? 'L' : 'M') + p, '');
+    const dias = s.t.map((t, i) => [t, i]).filter(([t]) => t.endsWith('T00:00'));
+    const cadaDia = Math.ceil(dias.length / Math.max(2, Math.floor((W - M.l) / 64)));   // ~64 px por etiqueta
+    caja.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Demanda real, mi modelo y CEN ajustado, hora a hora">
+      <g class="rejilla">${ticks.map(v => `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}"/>`).join('')}</g>
+      <g class="eje">${ticks.map(v => `<text x="${M.l - 6}" y="${y(v) + 3}" text-anchor="end">${fmt(v)}</text>`).join('')}
+        ${dias.filter((_, j) => j % cadaDia === 0).map(([t, i]) => `<text x="${x(i)}" y="${H - 6}" text-anchor="start">${fechaCorta(t.slice(0, 10))}</text>`).join('')}</g>
+      ${SERIES.map(sr => `<path class="linea" d="${ruta(s[sr.k] || [])}" stroke="${sr.c}" ${sr.dash ? `stroke-dasharray="${sr.dash}"` : ''}/>`).join('')}
+      <line class="cruz" y1="${M.t}" y2="${H - M.b}" visibility="hidden"/>
+      <rect x="${M.l}" y="0" width="${W - M.l - M.r}" height="${H}" fill="transparent"/>
+    </svg><div class="tip-graf caja" hidden></div>`;
+    const svg = caja.querySelector('svg'), cruz = svg.querySelector('.cruz'), tip = caja.querySelector('.tip-graf');
+    const mover = (ev) => {
+      const r = svg.getBoundingClientRect();
+      const px = (ev.clientX - r.left) * (W / r.width);
+      const i = Math.max(0, Math.min(n - 1, Math.round((px - M.l) / (W - M.l - M.r) * (n - 1))));
+      cruz.setAttribute('x1', x(i)); cruz.setAttribute('x2', x(i)); cruz.setAttribute('visibility', 'visible');
+      const f = new Date(s.t[i]);
+      tip.innerHTML = `<span class="k">${f.toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric', month: 'short' })} · ${s.t[i].slice(11, 16)}</span>` +
+        SERIES.map(sr => `<div><span>${sr.n}</span><b>${fmt(s[sr.k]?.[i])}</b></div>`).join('');
+      tip.hidden = false;
+      const izq = (x(i) / W) * r.width;
+      tip.style.left = Math.min(r.width - tip.offsetWidth, Math.max(0, izq + 12)) + 'px';
+      tip.style.top = '0px';
+    };
+    svg.addEventListener('pointermove', mover);
+    svg.addEventListener('pointerleave', () => { cruz.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+  }
 
   // Vista rápida del primer arranque: el servidor publica primero solo el pronóstico (~1 min)
   // y después la demanda real con precios. Mientras tanto se muestra el pronóstico con un aviso.
@@ -485,7 +699,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     try {
       DIAS = await json('api/dias');
       if (!DIAS.demanda.length && !DIAS.pronostico.length) throw Object.assign(new Error('sin-datos'), { status: 503 });
-      revisarVistaRapida();
+      revisarVistaRapida(); revisarProyeccion();
       llenarDias(); await cargarDia();
       if (vistaRapida) pintarNota(await json('api/estado').catch(() => null));
     } catch (e) {
@@ -511,7 +725,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     try {
       DIAS = await json('api/dias');
       const antes = modo;
-      revisarVistaRapida();
+      revisarVistaRapida(); revisarProyeccion();
       llenarDias();
       if (modo === antes && [...$('dia').options].some(o => o.value === dia)) $('dia').value = dia;
       await cargarDia();

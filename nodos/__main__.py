@@ -6,6 +6,7 @@
     python -m nodos geo
     python -m nodos semilla                     # guarda las fichas en semilla/ (para el repo)
     python -m nodos dbt build
+    python -m nodos proyectar                   # proyección propia + backtest contra el CEN
     python -m nodos estado
 """
 
@@ -97,6 +98,25 @@ def cmd_dbt(args) -> None:
     sys.exit(dbt.ejecutar(args.argumentos or ["build"]).returncode)
 
 
+def cmd_proyectar(args) -> None:
+    import duckdb
+
+    from .proyeccion import NOMBRES, ejecutar
+    from .servicio import BASE
+
+    if not BASE.exists():
+        sys.exit("No hay data/nodos.duckdb: corre antes `python -m nodos actualizar`.")
+    info = ejecutar(BASE)
+    print(f"Proyección: {info['estado']} · {info['dias_historia']} días de historia · datos hasta {info['datos_hasta']}")
+    if info.get("mensaje"):
+        print(info["mensaje"])
+    con = duckdb.connect(str(BASE), read_only=True)
+    filas = con.execute("select horizonte, metodo, mape, dias from proyeccion.backtest_resumen order by horizonte, mape").fetchall()
+    con.close()
+    for h, metodo, error, dias in filas:
+        print(f"  a {h:>2} días  {NOMBRES[metodo]:<26} {error:5.2f} %  ({dias} días)")
+
+
 def cmd_actualizar(args) -> None:
     from .actualizar import actualizar
 
@@ -152,6 +172,10 @@ def main(argv=None) -> None:
     t = sub.add_parser("dbt", help="transformaciones y tests con dbt + DuckDB (por defecto: build)")
     t.add_argument("argumentos", nargs=argparse.REMAINDER, help="argumentos para dbt, p. ej. build, test, docs generate")
     t.set_defaults(func=cmd_dbt)
+
+    sub.add_parser(
+        "proyectar", help="proyección propia de demanda y backtest contra el pronóstico del CEN"
+    ).set_defaults(func=cmd_proyectar)
 
     u = sub.add_parser("actualizar", help="un ciclo completo: descargar lo nuevo, geo y dbt build")
     u.add_argument("--sin-descargar", action="store_true", help="solo geo y dbt build con la caché actual")

@@ -1,10 +1,12 @@
-"""Ciclo completo de actualización: descargar lo nuevo -> ubicar barras -> dbt build.
+"""Ciclo completo de actualización: descargar lo nuevo -> ubicar barras -> dbt build -> proyección.
 
     python -m nodos actualizar
 
 Pensado para correr al iniciar el contenedor y luego cada N horas (lo hace `servir`).
 Solo publica la base nueva si `dbt build` termina sin errores: dbt construye en
 data/nodos_nuevo.duckdb y, si todo pasa, reemplaza data/nodos.duckdb de una vez.
+Antes de publicar se agrega la proyección propia de demanda (nodos/proyeccion.py); si esa
+parte falla, se publica igual y queda un aviso.
 
 Por defecto se baja una MUESTRA pequeña para que el primer arranque tome minutos:
     NODOS_DIAS_DEMANDA      1   (demanda real: el último día completo; llega con ~7 semanas de desfase)
@@ -62,6 +64,7 @@ NOMBRES_PASO = {
     "rapida": "publicando vista rápida (pronóstico)",
     "ubicar": "ubicando subestaciones",
     "dbt": "transformando y verificando (dbt)",
+    "proyeccion": "proyectando la demanda (modelo propio)",
 }
 MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 
@@ -227,7 +230,7 @@ def actualizar(descargar: bool = True) -> dict:
         pasos.insert(pasos.index("pronostico") + 1, "rapida")
     if descargar and dias_plan("cmg-real") > 0 and dias_plan("demanda-real") > 0:
         pasos.append("cmg-real-demanda")
-    pasos += ["ubicar", "dbt"]
+    pasos += ["ubicar", "dbt", "proyeccion"]
 
     def marcar(clave: str) -> None:
         rango.clear()
@@ -324,6 +327,16 @@ def actualizar(descargar: bool = True) -> dict:
             BASE_NUEVA.unlink(missing_ok=True)
             ultimas = "\n".join((proc.stdout or "").splitlines()[-25:])
             raise RuntimeError(f"dbt build falló; se mantiene la base anterior.\n{ultimas}")
+
+        # La proyección no bloquea la publicación: si falla, el mapa sigue con datos del CEN.
+        marcar("proyeccion")
+        try:
+            from .proyeccion import ejecutar as proyectar
+
+            resumen["proyeccion"] = proyectar(BASE_NUEVA)
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            resumen["avisos"].append(f"proyección: {exc}"[:300])
         _publicar_base()
 
         estado = guardar_estado(

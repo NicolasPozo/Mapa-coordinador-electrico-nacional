@@ -1,6 +1,6 @@
 # Nodos
 
-Mapa 3D interactivo de la demanda eléctrica y el costo marginal en las subestaciones del Sistema Eléctrico Nacional de Chile, con datos del Coordinador Eléctrico Nacional que **se actualizan solos** mientras la app está corriendo. Es la base para simular y proyectar demanda por nodo.
+Mapa 3D interactivo de la demanda eléctrica y el costo marginal en las subestaciones del Sistema Eléctrico Nacional de Chile, con datos del Coordinador Eléctrico Nacional que **se actualizan solos** mientras la app está corriendo, y una **proyección propia de demanda** comparada contra el pronóstico del CEN.
 
 > Fuente: Coordinador Eléctrico Nacional (CEN) - Datos Abiertos
 
@@ -8,22 +8,24 @@ Mapa 3D interactivo de la demanda eléctrica y el costo marginal en las subestac
 
 ```
 API SIP (CEN) ──┐                        ┌─ dbt build (tests) ─┐
-                ├─ descargar ─ Parquet ──┤                     ├─ data/nodos.duckdb ─ API ─ mapa
-Infotécnica ────┘   (caché por día)      └─ geo (coordenadas) ─┘
+                ├─ descargar ─ Parquet ──┤                     ├─ proyección ─ data/nodos.duckdb ─ API ─ mapa
+Infotécnica ────┘   (caché por día)      └─ geo (coordenadas) ─┘  (scikit-learn)
 ```
 
 1. **Descargar** (`nodos/sip.py`): API SIP con caché diaria en Parquet, control de velocidad, reintentos y días provisionales.
 2. **Ubicar** (`nodos/infotecnica.py`): cada barra del SIP se cruza con Infotécnica (por id, por nombre o manual) para obtener lat/lon.
 3. **Transformar** (`transform/`, dbt + DuckDB): capas raw → limpio → modelo, con 53 tests. dbt construye en una base temporal y **solo se publica si pasa**.
-4. **Servir** (`nodos/web.py`, FastAPI): el mapa 3D (`web/index.html`, deck.gl + MapLibre) pide los datos a la API y recarga solo cuando hay datos nuevos.
+4. **Proyectar** (`nodos/proyeccion.py`, scikit-learn): proyección propia de la demanda y backtest contra el pronóstico del CEN (ver [Proyección propia](#proyección-propia-de-demanda)).
+5. **Servir** (`nodos/web.py`, FastAPI): el mapa 3D (`web/index.html`, deck.gl + MapLibre) pide los datos a la API y recarga solo cuando hay datos nuevos.
 
-La app ejecuta los pasos 1–3 **al arrancar y luego cada 6 horas**.
+La app ejecuta los pasos 1–4 **al arrancar y luego cada 6 horas**.
 
 ### El mapa
 
 - **Agujas por subestación**: la altura es la energía de la hora (MWh) y el color, el costo marginal (USD/MWh). Al mediodía casi todo queda en 0 USD/MWh por el excedente solar.
-- **Demanda real** o **pronóstico** del CEN, con control de hora (▶ reproduce las 24 h) y la fecha de cada dato con su atraso («hace 55 días»).
+- **Demanda real**, **pronóstico** del CEN o **mi proyección**, con control de hora (▶ reproduce las 24 h) y la fecha de cada dato con su atraso («hace 55 días»).
 - **Mapas base**: claro, oscuro, calles (CARTO), satélite (Esri) o mínimo (solo contornos, sin servicios externos). Botones para volar al norte, centro, Santiago o sur.
+- **¿Le ganamos al CEN?**: tabla y gráfico del backtest (error por anticipación y método).
 - Se gira e inclina con clic derecho (o dos dedos); clic en una aguja para acercarse.
 
 ## Despliegue con Docker
@@ -86,6 +88,8 @@ Los días ya descargados no se vuelven a pedir, así que la historia se acumula 
 | `GET /api/dias` | Días disponibles de demanda, costo marginal y pronóstico |
 | `GET /api/mapa?dia=AAAA-MM-DD` | Subestaciones con demanda y costo marginal por hora + totales del sistema |
 | `GET /api/pronostico?dia=AAAA-MM-DD` | Pronóstico del CEN por subestación y hora |
+| `GET /api/proyeccion?dia=AAAA-MM-DD` | Mi proyección por subestación y hora, con el pronóstico del CEN y el error esperado |
+| `GET /api/backtest` | Error (MAPE) por anticipación y método, y la serie horaria a 1 día |
 | `GET /api/base` | Contornos de Chile y vecinos (GeoJSON), para el mapa base «Mínimo» |
 | `GET /api/docs` | Documentación interactiva de la API |
 
@@ -119,6 +123,7 @@ Comandos sueltos:
 | `python -m nodos descargar <endpoint…> --desde AAAA-MM-DD --hasta AAAA-MM-DD` | Bajar un rango a la caché (p. ej. historia) |
 | `python -m nodos geo` | Recalcular coordenadas de las barras |
 | `python -m nodos dbt <comando>` | Pasar un comando a dbt (`build`, `test`, `docs generate`…) |
+| `python -m nodos proyectar` | Proyección propia + backtest sobre la base actual (imprime la tabla de errores) |
 | `python -m nodos semilla` | Regenerar `semilla/` con las fichas de Infotécnica ya descargadas |
 | `python -m nodos estado` | Qué hay en la caché |
 | `python -m nodos endpoints` | Endpoints disponibles |
@@ -175,9 +180,33 @@ Decisiones:
 - Hay retiros con signo positivo (inyecciones o correcciones): el test de demanda > 0 se aplica al sistema, no a cada barra.
 - El cruce de coordenadas por nombre queda en Python y entra a dbt como `infotecnica.nodos_geo`.
 
+## Proyección propia de demanda
+
+`nodos/proyeccion.py` proyecta la **demanda total del sistema hora a hora** y la reparte entre subestaciones según cuánto pesó cada una en las últimas 4 semanas (mismo tipo de día y hora). No se compara subestación a subestación con el CEN porque su pronóstico usa otras barras (139 nodos agregados, no las ~540 de la demanda real); la comparación justa es a nivel sistema.
+
+| Método | Qué hace |
+|--------|----------|
+| Semana anterior | La misma hora del último día equivalente (mismo día de la semana; los feriados de Chile cuentan como domingo). La vara mínima. |
+| Perfil de 4 semanas | Promedio de los últimos 4 días equivalentes. |
+| **Mi modelo** | `HistGradientBoostingRegressor` que corrige esos perfiles con hora, tipo de día, feriado, tendencia reciente y anticipación. Todo va relativo al nivel de la última semana, así un mismo modelo sirve en invierno y en verano. |
+| CEN ajustado | El pronóstico del CEN escalado por la razón real/CEN de los 28 días previos: el CEN suma ~5 % más energía que la demanda real publicada porque cubre otras barras. |
+
+**Backtest walk-forward**: cada día se proyecta solo con lo que se sabía antes, y el modelo se reentrena cada 7 días. Como la demanda real llega con 1–2 meses de atraso, se mide a varias anticipaciones. Resultado con 76 días de historia (julio–septiembre 2026), error medio por hora (MAPE):
+
+| Anticipación | Mi modelo | Perfil | Semana anterior | CEN ajustado | CEN tal cual |
+|---|---|---|---|---|---|
+| 1 día (57 días) | 3,30 % | 3,45 % | 3,48 % | **3,28 %** | 5,39 % |
+| 7 días (56) | 3,54 % | 3,60 % | **3,46 %** | 3,54 % | 5,47 % |
+| 28 días (45) | 3,82 % | 5,69 % | 4,51 % | **3,67 %** | 5,24 % |
+| 56 días (17) | 4,59 % | 8,41 % | 6,53 % | **3,82 %** | 5,30 % |
+
+Lectura honesta: a 1 día el modelo **empata con el CEN ajustado** y le gana claramente al CEN sin ajustar, pero esa ventaja es casi toda la diferencia de alcance, no mérito del modelo. Con más anticipación el modelo se degrada menos que los perfiles simples, pero el CEN, que pronostica con datos de ayer, sigue mejor. Tres meses de historia no alcanzan para aprender la estacionalidad anual (invierno → verano), y en producción la proyección de hoy se hace con datos de hace ~2 meses. Para no sobreajustar al backtest, los hiperparámetros no se ajustaron mirando estos resultados (se probaron tres configuraciones y dan lo mismo).
+
+Con menos de 14 días completos de demanda real no se proyecta (el mapa lo avisa); con más historia («Más datos») el backtest es más confiable.
+
 ## Tests
 
-- **Python** (`tests/`, pytest): paginación 0/1 y errores 502 contra una API simulada, búsqueda binaria del último día, relleno de huecos, UTM → lat/lon, cruce de barras por nombre, la API web y la limpieza de variables con CRLF. No llaman a la API real.
+- **Python** (`tests/`, pytest): proyección (feriados, días incompletos, backtest sin fugas de información, reparto por subestación), paginación 0/1 y errores 502 contra una API simulada, búsqueda binaria del último día, relleno de huecos, UTM → lat/lon, cruce de barras por nombre, la API web y la limpieza de variables con CRLF. No llaman a la API real.
 - **Datos** (dbt, 53 tests): en GitHub Actions corren sobre `tests/datos_ejemplo/`, un recorte de ~120 KB de datos reales (8 barras, 2 días) que no necesita la clave. Se regenera con `python tests/generar_datos_ejemplo.py`.
 - GitHub Actions corre ambos en cada push y solo construye y publica la imagen si pasan.
 
@@ -191,7 +220,7 @@ Decisiones:
 ## Estructura
 
 ```
-nodos/          paquete Python (descarga, geo, actualizar, servicio, web, CLI)
+nodos/          paquete Python (descarga, geo, actualizar, proyección, servicio, web, CLI)
 transform/      proyecto dbt (modelos, tests, profiles.yml)
 web/index.html  el mapa 3D (deck.gl 9.1 + MapLibre 4.7; mapas base CARTO, Esri o Natural Earth)
 web/ampliar.js  botón «Más datos» y pantalla de espera del primer arranque
