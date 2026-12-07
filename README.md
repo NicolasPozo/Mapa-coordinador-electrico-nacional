@@ -42,7 +42,7 @@ En Windows necesitas Docker Desktop con WSL2: si el instalador pide la «Platafo
 
 Abre http://localhost:8000. El avance se ve con `docker compose logs -f`. La primera vez, a los **~30 segundos** aparece una **vista rápida** con el pronóstico del CEN (hoy y mañana) mientras se descarga el resto; a los **~10 minutos** el mapa cambia solo a la demanda real con precios. Esa primera carga es una **muestra** (el último día completo de demanda real con sus precios, más 1 día reciente de costo marginal y 3 de demanda neta y pronóstico). Las coordenadas de las subestaciones vienen incluidas en `semilla/`, así que no hay que bajar las ~800 fichas de Infotécnica.
 
-¿Quieres más historia? Usa el botón **«Más datos»** del mapa (1 semana ≈ 35 min, 2 semanas ≈ 1 h, 1 mes ≈ 2,5 h de descarga; la API del CEN tarda 4–5 s por página). La elección queda guardada en el volumen y se mantiene en las actualizaciones siguientes; lo ya descargado no se vuelve a pedir. Si el mapa queda público, pon `NODOS_PERMITIR_AMPLIAR=0` para que nadie más pueda disparar descargas.
+¿Quieres más historia? Usa el botón **«Más datos»** del mapa (1 semana ≈ 35 min, 2 semanas ≈ 1 h, 1 mes ≈ 2,5 h de descarga; la API del CEN tarda 4–5 s por página). La elección queda guardada en el volumen y se mantiene en las actualizaciones siguientes; lo ya descargado no se vuelve a pedir. La historia queda **continua**: cuando el CEN publica un mes nuevo, también se rellena el hueco entre lo que ya tenías y la ventana nueva (hasta 62 días por actualización). Mientras descarga, el panel muestra una barra con el día en curso («día 9 de 14»). Si el mapa queda público, pon `NODOS_PERMITIR_AMPLIAR=0` para que nadie más pueda disparar descargas.
 
 - **Datos persistentes**: el volumen `nodos-data` (`/app/data`) guarda la caché, la base DuckDB y el estado. Sobrevive a reinicios y a nuevas versiones de la imagen.
 - **La clave nunca entra en la imagen**: llega por variable de entorno (`env_file: .env`). `.env` está en `.gitignore` y `.dockerignore`.
@@ -175,6 +175,19 @@ Decisiones:
 - Hay retiros con signo positivo (inyecciones o correcciones): el test de demanda > 0 se aplica al sistema, no a cada barra.
 - El cruce de coordenadas por nombre queda en Python y entra a dbt como `infotecnica.nodos_geo`.
 
+## Tests
+
+- **Python** (`tests/`, pytest): paginación 0/1 y errores 502 contra una API simulada, búsqueda binaria del último día, relleno de huecos, UTM → lat/lon, cruce de barras por nombre, la API web y la limpieza de variables con CRLF. No llaman a la API real.
+- **Datos** (dbt, 53 tests): en GitHub Actions corren sobre `tests/datos_ejemplo/`, un recorte de ~120 KB de datos reales (8 barras, 2 días) que no necesita la clave. Se regenera con `python tests/generar_datos_ejemplo.py`.
+- GitHub Actions corre ambos en cada push y solo construye y publica la imagen si pasan.
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+```
+```powershell
+.venv\Scripts\python -m pytest -q
+```
+
 ## Estructura
 
 ```
@@ -183,5 +196,6 @@ transform/      proyecto dbt (modelos, tests, profiles.yml)
 web/index.html  el mapa 3D (deck.gl 9.1 + MapLibre 4.7; mapas base CARTO, Esri o Natural Earth)
 web/ampliar.js  botón «Más datos» y pantalla de espera del primer arranque
 semilla/        coordenadas de las subestaciones (python -m nodos semilla), para un primer arranque rápido
+tests/          pytest y datos de ejemplo para dbt (tests/datos_ejemplo)
 data/           caché, base DuckDB y estado (volumen en Docker; no se versiona)
 ```

@@ -104,6 +104,40 @@ def ventana_actual() -> dict:
     return {alias: dias_plan(alias) for alias in PLAN}
 
 
+# Tope del relleno en una sola actualización (~5 min por día de demanda real).
+RELLENO_MAXIMO = 62
+
+
+def inicio_con_relleno(desde: date, en_cache: list[date], dias: int, maximo: int = RELLENO_MAXIMO) -> date:
+    """Primer día a descargar para que la historia quede continua, sin huecos.
+
+    La ventana normal es «los últimos `dias` días hasta lo más nuevo». Si en la caché hay
+    historia anterior a `desde` separada por un hueco (p. ej. se tenía septiembre y el CEN
+    publicó octubre completo), se adelanta el inicio para rellenarlo, hasta `maximo` días.
+    Con la muestra de un día (dias <= 1) no se rellena: la muestra debe seguir siendo chica.
+    """
+    if dias <= 1:
+        return desde
+    anteriores = [d for d in en_cache if d < desde]
+    if not anteriores:
+        return desde
+    siguiente = max(anteriores) + timedelta(days=1)
+    if siguiente >= desde:
+        return desde  # sin hueco
+    return max(siguiente, desde - timedelta(days=maximo))
+
+
+def dias_en_cache(alias: str) -> list[date]:
+    carpeta = config.DATA_RAW / alias
+    dias = []
+    for archivo in carpeta.glob("*.parquet") if carpeta.exists() else []:
+        try:
+            dias.append(date.fromisoformat(archivo.stem))
+        except ValueError:
+            continue
+    return sorted(dias)
+
+
 def ultimo_dia_publicado(cliente: ClienteSIP, alias: str, empezar_atras: int) -> date | None:
     """Último día con datos, por búsqueda binaria (~8 consultas mínimas en vez de una por día).
 
@@ -250,6 +284,11 @@ def actualizar(descargar: bool = True) -> dict:
                     # marginal: p. ej. hasta las 15:00). Se usa hasta el día anterior, completo.
                     ultimo -= timedelta(days=1)
                 desde = ultimo - timedelta(days=n - 1)
+                if not e.cambia:
+                    relleno = inicio_con_relleno(desde, dias_en_cache(alias), n)
+                    if relleno < desde:
+                        print(f"{alias}: relleno el hueco {relleno} -> {desde - timedelta(days=1)} para que la historia sea continua")
+                        desde = relleno
                 print(f"{alias}: {desde} -> {ultimo}")
                 fijar_rango(desde, ultimo)
                 r = intentar(alias, lambda: descargar_rango(cliente, e, desde, ultimo, refrescar=e.cambia))

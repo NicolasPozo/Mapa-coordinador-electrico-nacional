@@ -1,6 +1,7 @@
 name: Docker
 
-# Construye la imagen en cada push y PR (valida el Dockerfile y que dbt compile).
+# En cada push y PR: tests de Python (pytest) y de datos (dbt build sobre un recorte de
+# datos reales en tests/datos_ejemplo, sin la clave de la API); si pasan, construye la imagen.
 # En main además la publica en GitHub Container Registry: ghcr.io/<usuario>/<repo>:latest
 on:
   push:
@@ -13,7 +14,31 @@ permissions:
   packages: write
 
 jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt -r requirements-web.txt -r requirements-dbt.txt -r requirements-dev.txt
+
+      - name: Tests de Python (pytest)
+        run: pytest -q
+
+      - name: Tests de datos (dbt build con los datos de ejemplo)
+        env:
+          NODOS_RAIZ: ${{ github.workspace }}/tests/datos_ejemplo
+          NODOS_DUCKDB: ${{ runner.temp }}/ejemplo.duckdb
+          DBT_SEND_ANONYMOUS_USAGE_STATS: "False"
+        run: dbt build --project-dir transform --profiles-dir transform
+
   imagen:
+    needs: pruebas
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

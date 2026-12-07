@@ -15,3 +15,8 @@ transform/.user.yml
 
 # Datos descargados y generados
 data/
+# ... salvo el recorte de ejemplo para los tests de dbt en GitHub Actions
+!tests/datos_ejemplo/data/
+
+# Tests
+.pytest_cache/
