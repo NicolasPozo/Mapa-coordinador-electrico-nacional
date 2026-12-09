@@ -77,3 +77,38 @@ def test_la_clave_no_aparece_en_los_mensajes(monkeypatch):
     monkeypatch.setenv("CEN_SIP_USER_KEY", "secreta123")
     cliente = sip.ClienteSIP(intervalo_min=0)
     assert "secreta123" not in cliente._ocultar("error en ...?user_key=secreta123&page=1")
+
+
+class _Respuesta:
+    def __init__(self, codigo):
+        self.status_code, self.text = codigo, ""
+
+    def json(self):
+        return {"data": [{"i": 1}]}
+
+
+def _cliente_con_respuestas(codigos):
+    cliente = sip.ClienteSIP(intervalo_min=0)
+    pendientes = list(codigos)
+    cliente._sesion.get = lambda url, params, timeout: _Respuesta(pendientes.pop(0))
+    return cliente
+
+
+def test_un_403_pasajero_se_reintenta():
+    # Visto en el CEN: 403 a una clave válida y al minuto 200.
+    cliente = _cliente_con_respuestas([403, 200])
+    assert cliente._get("costo-marginal-real/v4/findByDate", {})["data"]
+    assert cliente.peticiones == 2
+
+
+def test_un_403_que_persiste_es_problema_de_clave():
+    cliente = _cliente_con_respuestas([403, 403, 403])
+    with pytest.raises(sip.ErrorClave):
+        cliente._get("costo-marginal-real/v4/findByDate", {})
+    assert cliente.peticiones == 3
+
+
+def test_un_401_no_se_reintenta():
+    cliente = _cliente_con_respuestas([401])
+    with pytest.raises(sip.ErrorClave):
+        cliente._get("costo-marginal-real/v4/findByDate", {})

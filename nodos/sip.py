@@ -96,6 +96,13 @@ class ClienteSIP:
                 print(f"    ! {r.status_code} del servidor; reintento en {pausa}s")
                 time.sleep(pausa)
                 continue
+            if r.status_code == 403 and intento < 2:
+                # El CEN a veces responde 403 un rato a una clave válida (visto el 9-dic-2026:
+                # costo marginal 403 y al minuto 200). Se reintenta antes de declarar la clave mala.
+                pausa = 60 * (intento + 1)
+                print(f"    ! 403 en {ruta}; puede ser pasajero, reintento en {pausa}s")
+                time.sleep(pausa)
+                continue
             if r.status_code in (401, 403):
                 raise ErrorClave(
                     f"{r.status_code}: la clave no tiene acceso a {ruta}. "
