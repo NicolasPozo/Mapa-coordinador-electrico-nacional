@@ -1,6 +1,6 @@
 name: Docker
 
-# En cada push y PR: tests de Python (pytest) y de datos (dbt build sobre un recorte de
+# En cada push y PR: tests del mapa en React (Vitest), de Python (pytest) y de datos (dbt build sobre un recorte de
 # datos reales en tests/datos_ejemplo, sin la clave de la API); si pasan, construye la imagen.
 # En main además la publica en GitHub Container Registry: ghcr.io/<usuario>/<repo>:latest
 on:
@@ -23,6 +23,19 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Tests del mapa (Vitest) y compilación con Vite
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
 
       - name: Instalar dependencias
         run: pip install -r requirements.txt -r requirements-web.txt -r requirements-dbt.txt -r requirements-dev.txt

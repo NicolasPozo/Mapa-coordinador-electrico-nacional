@@ -1,4 +1,14 @@
 # Nodos del SEN: mapa + API que se actualiza sola con datos del Coordinador Eléctrico Nacional.
+
+# Etapa 1: compilar el mapa (React + Vite). Node solo se usa aquí; no queda en la imagen final.
+FROM node:22-slim AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+# Etapa 2: la app de Python, con el mapa ya compilado.
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -18,7 +28,7 @@ RUN pip install -r requirements.txt -r requirements-dbt.txt -r requirements-web.
 
 COPY nodos/ nodos/
 COPY transform/ transform/
-COPY web/ web/
+COPY --from=web /web/dist frontend/dist/
 COPY ubicaciones_manuales.csv ./
 COPY semilla/ semilla/
 

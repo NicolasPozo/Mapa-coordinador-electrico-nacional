@@ -24,6 +24,14 @@ def test_la_pagina_principal_es_el_mapa(cliente):
     assert r.status_code == 200 and "<title>Nodos del SEN</title>" in r.text
 
 
+def test_sin_compilar_el_mapa_explica_como_hacerlo(cliente, monkeypatch, tmp_path):
+    from nodos import web
+
+    monkeypatch.setattr(web, "WEB", tmp_path)
+    r = cliente.get("/")
+    assert r.status_code == 503 and "npm run build" in r.text
+
+
 @pytest.mark.parametrize("ruta", ["/2d", "/3d"])
 def test_enlaces_antiguos_redirigen(cliente, ruta):
     r = cliente.get(ruta, follow_redirects=False)

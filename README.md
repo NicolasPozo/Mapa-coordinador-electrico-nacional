@@ -16,7 +16,7 @@ Infotécnica ────┘   (caché por día)      └─ geo (coordenadas) �
 2. **Ubicar** (`nodos/infotecnica.py`): cada barra del SIP se cruza con Infotécnica (por id, por nombre o manual) para obtener lat/lon.
 3. **Transformar** (`transform/`, dbt + DuckDB): capas raw → limpio → modelo, con 53 tests. dbt construye en una base temporal y **solo se publica si pasa**.
 4. **Proyectar** (`nodos/proyeccion.py`, scikit-learn): proyección propia de la demanda y backtest contra el pronóstico del CEN (ver [Proyección propia](#proyección-propia-de-demanda)).
-5. **Servir** (`nodos/web.py`, FastAPI): el mapa 3D (`web/index.html`, deck.gl + MapLibre) pide los datos a la API y recarga solo cuando hay datos nuevos.
+5. **Servir** (`nodos/web.py`, FastAPI): sirve la API y el mapa 3D, una app **React** (`frontend/`, deck.gl + MapLibre) que pide los datos a la API y se actualiza sola cuando hay datos nuevos.
 
 La app ejecuta los pasos 1–4 **al arrancar y luego cada 6 horas**.
 
@@ -82,7 +82,7 @@ Los días ya descargados no se vuelven a pedir, así que la historia se acumula 
 
 | Ruta | Devuelve |
 |---|---|
-| `GET /` | El mapa 3D (agujas por subestación; deck.gl + MapLibre) |
+| `GET /` | El mapa 3D (app React compilada en `frontend/dist`; deck.gl + MapLibre) |
 | `GET /api/estado` | Última actualización, paso en curso, error, tests de dbt y ventana de días |
 | `POST /api/ampliar` | Pide más historia: `{"dias": 7 \| 14 \| 30}`; adelanta la siguiente actualización |
 | `GET /api/dias` | Días disponibles de demanda, costo marginal y pronóstico |
@@ -129,6 +129,32 @@ Comandos sueltos:
 | `python -m nodos endpoints` | Endpoints disponibles |
 
 Endpoints del SIP: `pronostico`, `pronostico-mediano`, `demanda-neta`, `demanda-real`, `cmg-real`, `cmg-online`, `ens`, `potencia-transitada`.
+
+### El mapa en React (`frontend/`)
+
+El mapa es una app React 19 en JavaScript, compilada con Vite. FastAPI sirve el resultado (`frontend/dist`); en Docker se compila en una etapa aparte con Node, que no queda en la imagen final.
+
+```powershell
+cd frontend
+```
+```powershell
+npm install
+```
+```powershell
+npm run dev
+```
+
+`npm run dev` abre http://localhost:5173 con recarga en caliente y reenvía `/api` a FastAPI en el puerto 8001 (`python -m nodos servir --port 8001 --sin-actualizar`; otro destino con `NODOS_API`). `npm run build` deja la versión final en `frontend/dist`.
+
+| Pieza | Qué hace |
+|---|---|
+| `App.jsx` | Componente raíz: estado compartido con `useReducer` (modo, día, hora, subestación elegida) y valores derivados con `useMemo` (modo efectivo, día por defecto, escalas de color y altura) |
+| `estado.js` | El reducer y sus acciones, como funciones puras (fáciles de testear) |
+| `hooks/useApi.js` | `fetch` con estados de carga y error; cancela el pedido anterior con `AbortController` al cambiar de día |
+| `hooks/useEstadoServidor.js` | Consulta `/api/estado` más seguido mientras descarga; cuando cambia la versión de los datos, los demás pedidos se repiten solos |
+| `hooks/useTema.js` | Tema claro/oscuro (`matchMedia`) y paleta tomada de las variables CSS |
+| `componentes/Mapa.jsx` | MapLibre con `react-map-gl` y las capas de deck.gl dibujadas dentro del mapa |
+| `componentes/` | Controles (`Pestanas`, `SelectorDia`, `ControlHora`, `Kpis`, `Leyenda`, `Tooltip`), diálogos (`MasDatos`, `Backtest` con `GraficoBacktest` en SVG) y la pantalla de espera del primer arranque |
 
 ## Datos
 
@@ -207,8 +233,9 @@ Con menos de 14 días completos de demanda real no se proyecta (el mapa lo avisa
 ## Tests
 
 - **Python** (`tests/`, pytest): proyección (feriados, días incompletos, backtest sin fugas de información, reparto por subestación), paginación 0/1 y errores 502 contra una API simulada, búsqueda binaria del último día, relleno de huecos, UTM → lat/lon, cruce de barras por nombre, la API web y la limpieza de variables con CRLF. No llaman a la API real.
+- **Mapa** (`frontend/src/pruebas/`, Vitest + Testing Library): reducer y día por defecto, colores y escalas de las agujas, `useApi` con `fetch` simulado (carga, error 503, cancelación al cambiar de día), componentes (pestañas deshabilitadas, KPIs por modo, veredicto y mejor celda del backtest, pedido de «Más datos» por POST).
 - **Datos** (dbt, 53 tests): en GitHub Actions corren sobre `tests/datos_ejemplo/`, un recorte de ~120 KB de datos reales (8 barras, 2 días) que no necesita la clave. Se regenera con `python tests/generar_datos_ejemplo.py`.
-- GitHub Actions corre ambos en cada push y solo construye y publica la imagen si pasan.
+- GitHub Actions corre los tres en cada push (y compila el mapa) y solo construye y publica la imagen si pasan.
 
 ```powershell
 .venv\Scripts\python -m pip install -r requirements-dev.txt
@@ -216,14 +243,16 @@ Con menos de 14 días completos de demanda real no se proyecta (el mapa lo avisa
 ```powershell
 .venv\Scripts\python -m pytest -q
 ```
+```powershell
+npm --prefix frontend test
+```
 
 ## Estructura
 
 ```
 nodos/          paquete Python (descarga, geo, actualizar, proyección, servicio, web, CLI)
 transform/      proyecto dbt (modelos, tests, profiles.yml)
-web/index.html  el mapa 3D (deck.gl 9.1 + MapLibre 4.7; mapas base CARTO, Esri o Natural Earth)
-web/ampliar.js  botón «Más datos» y pantalla de espera del primer arranque
+frontend/       el mapa 3D en React + Vite (deck.gl 9.4 + MapLibre 5; mapas base CARTO, Esri o Natural Earth)
 semilla/        coordenadas de las subestaciones (python -m nodos semilla), para un primer arranque rápido
 tests/          pytest y datos de ejemplo para dbt (tests/datos_ejemplo)
 data/           caché, base DuckDB y estado (volumen en Docker; no se versiona)

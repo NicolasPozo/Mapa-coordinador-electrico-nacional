@@ -15,3 +15,7 @@ transform/target/
 transform/logs/
 transform/dbt_packages/
 transform/.user.yml
+
+# Frontend: se instala y compila dentro de la imagen
+frontend/node_modules/
+frontend/dist/

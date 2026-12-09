@@ -17,7 +17,8 @@ from datetime import date, datetime
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from . import config, servicio
 from .actualizar import (
@@ -29,7 +30,8 @@ from .actualizar import (
     ventana_actual,
 )
 
-WEB = config.RAIZ / "web"
+# El mapa es una app React (frontend/) compilada con Vite: `npm run build` deja frontend/dist.
+WEB = config.RAIZ / "frontend" / "dist"
 _bloqueo = threading.Lock()
 _detener = threading.Event()
 _despertar = threading.Event()  # adelanta el siguiente ciclo (p. ej. al pedir más datos)
@@ -91,20 +93,27 @@ def _cacheado(clave, funcion):
     return _cache[k]
 
 
+SIN_COMPILAR = """<!doctype html><meta charset="utf-8"><title>Nodos del SEN</title>
+<p>Falta compilar el mapa (React): <code>cd frontend &amp;&amp; npm install &amp;&amp; npm run build</code>.
+Para desarrollar con recarga en caliente: <code>npm run dev</code> (abre http://localhost:5173).</p>"""
+
+
 @app.get("/", include_in_schema=False)
 def inicio():
-    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+    indice = WEB / "index.html"
+    if not indice.exists():
+        return HTMLResponse(SIN_COMPILAR, status_code=503)
+    return FileResponse(indice, headers={"Cache-Control": "no-cache"})
+
+
+# JS y CSS que genera Vite (el nombre lleva un hash del contenido).
+app.mount("/assets", StaticFiles(directory=WEB / "assets", check_dir=False), name="assets")
 
 
 @app.get("/2d", include_in_schema=False)
 @app.get("/3d", include_in_schema=False)
 def enlaces_antiguos():
     return RedirectResponse("/", status_code=308)
-
-
-@app.get("/ampliar.js", include_in_schema=False)
-def ampliar_js():
-    return FileResponse(WEB / "ampliar.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/salud", include_in_schema=False)
